@@ -4,8 +4,17 @@ from email.message import EmailMessage
 from app.logger import log_result
 from app.email_template import render_template
 
-def send_bulk_emails(subject, body_template, recipients, sender_email, sender_password, 
-                     common_attachment_path=None, use_individual_attachments=False):
+
+def send_bulk_emails(
+    subject,
+    body,
+    recipients,
+    sender_email,
+    sender_password,
+    common_attachment_path=None,
+    use_individual_attachments=False
+):
+
     context = ssl.create_default_context()
 
     try:
@@ -17,7 +26,7 @@ def send_bulk_emails(subject, body_template, recipients, sender_email, sender_pa
                     msg["Subject"] = subject
                     msg["From"] = sender_email
                     msg["To"] = recipient["email"]
-                    msg.set_content(render_template(body_template, recipient))
+                    msg.set_content(render_template(body, recipient))
 
                     # Attach common file (if provided)
                     if common_attachment_path:

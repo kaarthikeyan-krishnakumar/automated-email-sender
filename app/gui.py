@@ -4,11 +4,10 @@ from app.file_parser import read_recipient_data
 from app.email_sender import send_bulk_emails
 
 # Global sender credentials
-sender_email = "jishnupaul2003@gmail.com"
-sender_password = "xglw fmgl gbgg zffs"
+sender_email = "v7893500713@gmail.com"
+sender_password = "szln sgjm sweq sapg"
 
-common_attachment_path = tk.StringVar()
-use_individual_attachments = tk.BooleanVar()
+
 
 
 def launch_gui():
@@ -42,6 +41,8 @@ def show_login_window():
 def show_main_window():
     root = tk.Tk()
     root.title("Automated Email Sender")
+    common_attachment_path = tk.StringVar()
+    use_individual_attachments = tk.BooleanVar()
 
     tk.Label(root, text="Subject:").grid(row=0, column=0, sticky="w")
     subject_entry = tk.Entry(root, width=50)
