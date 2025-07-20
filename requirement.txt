@@ -1,0 +1,3 @@
+pandas
+tk
+python-dotenv
