@@ -7,6 +7,10 @@ from app.email_sender import send_bulk_emails
 sender_email = "jishnupaul2003@gmail.com"
 sender_password = "xglw fmgl gbgg zffs"
 
+common_attachment_path = tk.StringVar()
+use_individual_attachments = tk.BooleanVar()
+
+
 def launch_gui():
     show_login_window()
 
@@ -52,6 +56,13 @@ def show_main_window():
     path_label = tk.Label(root, textvariable=file_path, wraplength=400)
     path_label.grid(row=3, column=1, sticky="w")
 
+    # Common Attachment Upload
+    tk.Button(root, text="Attach File for All", command=lambda: select_common_file(common_attachment_path)).grid(row=4, column=0, pady=5)
+    tk.Label(root, textvariable=common_attachment_path, wraplength=400).grid(row=4, column=1, sticky="w")
+
+    # Checkbox for individual attachments
+    tk.Checkbutton(root, text="Use individual attachments from CSV", variable=use_individual_attachments).grid(row=5, column=0, columnspan=2)
+
     def send_emails():
         if not file_path.get():
             messagebox.showerror("Error", "Please upload a CSV file.")
@@ -75,3 +86,8 @@ def upload_file(file_path_var):
     path = filedialog.askopenfilename(filetypes=[("CSV files", "*.csv")])
     if path:
         file_path_var.set(path)
+
+def select_common_file(path_var):
+    path = filedialog.askopenfilename()
+    if path:
+        path_var.set(path)
