@@ -2,6 +2,15 @@ import customtkinter as ctk
 from tkinter import filedialog, messagebox
 from PIL import Image, ImageTk
 import os
+import csv
+import smtplib
+from email.message import EmailMessage
+import tkinter as tk  # Needed for .END in Textbox
+
+from app.file_parser import read_recipient_data
+from app.email_template import render_template
+from app.logger import log_result
+from app.email_sender import send_bulk_emails
 
 ctk.set_appearance_mode("System")
 ctk.set_default_color_theme("blue")
@@ -18,26 +27,31 @@ class LoginPage(ctk.CTkFrame):
             logo = ctk.CTkLabel(self, image=ctk.CTkImage(light_image=logo_img, size=(150, 150)), text="")
             logo.pack(pady=(40, 20))
 
-        self.username_entry = ctk.CTkEntry(self, placeholder_text="Username", width=250)
-        self.username_entry.pack(pady=10)
+        self.email_entry = ctk.CTkEntry(self, placeholder_text="Sender Email", width=250)
+        self.email_entry.pack(pady=10)
 
-        self.password_entry = ctk.CTkEntry(self, placeholder_text="Password", show="*", width=250)
-        self.password_entry.pack(pady=10)
+        self.app_pass_entry = ctk.CTkEntry(self, placeholder_text="App Password", show="*", width=250)
+        self.app_pass_entry.pack(pady=10)
 
         login_btn = ctk.CTkButton(self, text="Login", command=self.check_login, width=200)
         login_btn.pack(pady=20)
 
     def check_login(self):
-        username = self.username_entry.get()
-        password = self.password_entry.get()
-        if username == "admin" and password == "admin":
-            self.login_success_callback()
+        email = self.email_entry.get()
+        password = self.app_pass_entry.get()
+        if email and password:
+            self.login_success_callback(email, password)
         else:
-            messagebox.showerror("Login Failed", "Invalid credentials")
+            messagebox.showerror("Login Failed", "Please enter both email and app password.")
 
 class EmailSenderApp(ctk.CTk):
     def __init__(self):
         super().__init__()
+        self.sender_email = ""
+        self.sender_pass = ""
+        self.recipients = []
+        self.csv_path = None
+        self.logged_in = False
 
         self.title("Automated Email Sender")
         self.geometry("1000x650")
@@ -58,6 +72,7 @@ class EmailSenderApp(ctk.CTk):
             ("Upload", "upload.png", self.show_upload),
             ("Logs", "log.png", self.show_logs),
             ("Settings", "settings.png", self.show_settings),
+            ("Logout", "logout.png", self.logout),
         ]
 
         for name, icon, callback in buttons_data:
@@ -97,7 +112,6 @@ class EmailSenderApp(ctk.CTk):
             banner_img = Image.open(banner_path).resize((500, 200))
             banner = ctk.CTkLabel(dashboard, image=ctk.CTkImage(light_image=banner_img, size=(500, 200)), text="")
             banner.pack(pady=20)
-
         label = ctk.CTkLabel(dashboard, text="Welcome to Email Sender Dashboard", font=("Arial", 22, "bold"))
         label.pack(pady=10)
         self.frames["dashboard"] = dashboard
@@ -142,8 +156,13 @@ class EmailSenderApp(ctk.CTk):
             widget.pack_forget()
 
     def show_frame(self, frame_name):
+        if not self.logged_in and frame_name != "dashboard":
+            messagebox.showwarning("Access Denied", "Please login to access this section.")
+            return
         self.clear_main()
         self.frames[frame_name].pack(fill="both", expand=True)
+        if frame_name == "logs":
+            self.load_logs()
 
     def slide_to(self, callback):
         self.main_content.after(100, lambda: callback())
@@ -162,23 +181,67 @@ class EmailSenderApp(ctk.CTk):
 
     def show_login(self):
         self.clear_main()
-        login = LoginPage(self.main_content, self.show_dashboard)
+        login = LoginPage(self.main_content, self.login_success)
         login.pack(expand=True, fill="both")
 
+    def login_success(self, email, password):
+        self.sender_email = email
+        self.sender_pass = password
+        self.logged_in = True
+        self.show_dashboard()
+
+    def logout(self):
+        self.sender_email = ""
+        self.sender_pass = ""
+        self.logged_in = False
+        self.show_login()
+        messagebox.showinfo("Logged Out", "You have been logged out successfully.")
+
     def upload_csv(self):
-        file_path = filedialog.askopenfilename(filetypes=[("CSV files", "*.csv")])
-        if file_path:
-            self.file_label.configure(text=file_path)
+        path = filedialog.askopenfilename(filetypes=[("CSV files", "*.csv")])
+        if path:
+            self.csv_path = path
+            self.file_label.configure(text=os.path.basename(path))
 
     def send_emails(self):
-        subject = self.subject_entry.get()
-        body = self.body_text.get("1.0", "end-1c")
-        file = self.file_label.cget("text")
-        if file.endswith(".csv"):
-            messagebox.showinfo("Sending", f"Sending emails to recipients in:\n{file}")
-            self.log_text.insert("end", f"Sent emails with subject: {subject}\n")
-        else:
-            messagebox.showerror("Error", "Please upload a valid CSV file.")
+        if not self.csv_path:
+            messagebox.showerror("Error", "Please upload a CSV file.")
+            return
+
+        subject = self.subject_entry.get().strip()
+        body = self.body_text.get("1.0", tk.END).strip()
+
+        if not subject or not body:
+            messagebox.showerror("Error", "Subject and Body cannot be empty.")
+            return
+
+        recipients = read_recipient_data(self.csv_path)
+        results = send_bulk_emails(subject, body, recipients, self.sender_email, self.sender_pass)
+
+        log_path = os.path.join("logs", "email_log.txt")
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+
+        with open(log_path, "a") as f:
+            for result in results:
+                if isinstance(result, str):
+                    f.write(result + "\n")
+                elif isinstance(result, dict):
+                    log_result(result)
+                    f.write(f"{result.get('email', 'unknown')}: {result.get('status', 'Failed')}\n")
+
+        self.load_logs()
+        messagebox.showinfo("Done", "Emails sent! Check logs/email_log.txt for results.")
+
+    def load_logs(self):
+        log_path = os.path.join("logs", "email_log.txt")
+        try:
+            with open(log_path, "r") as f:
+                content = f.read()
+                self.log_text.delete("1.0", tk.END)
+                self.log_text.insert("1.0", content)
+        except FileNotFoundError:
+            self.log_text.delete("1.0", tk.END)
+            self.log_text.insert("1.0", "No logs found.")
 
 def launch_gui():
     app = EmailSenderApp()
