@@ -77,7 +77,8 @@ def show_main_window():
             return
 
         recipients = read_recipient_data(file_path.get())
-        send_bulk_emails(subject, body, recipients, sender_email, sender_password)
+        send_bulk_emails(subject, body, recipients, sender_email, sender_password,common_attachment_path=common_attachment_path.get() or None,
+    use_individual_attachments=use_individual_attachments.get())
         messagebox.showinfo("Done", "Emails sent! Check logs/email_log.txt for results.")
 
     tk.Button(root, text="Send Emails", command=send_emails).grid(row=4, column=0, columnspan=2, pady=10)
