@@ -1,8 +1,26 @@
 import smtplib
 import ssl
 from email.message import EmailMessage
+import mimetypes
+import os
 from app.logger import log_result
 from app.email_template import render_template
+
+
+def attach_file(msg, file_path):
+    if not os.path.exists(file_path):
+        print(f"Attachment file not found: {file_path}")
+        return False
+
+    with open(file_path, "rb") as f:
+        file_data = f.read()
+        file_name = os.path.basename(file_path)
+        ctype, encoding = mimetypes.guess_type(file_path)
+        if ctype is None or encoding is not None:
+            ctype = "application/octet-stream"
+        maintype, subtype = ctype.split("/", 1)
+        msg.add_attachment(file_data, maintype=maintype, subtype=subtype, filename=file_name)
+    return True
 
 
 def send_bulk_emails(
@@ -12,7 +30,7 @@ def send_bulk_emails(
     sender_email,
     sender_password,
     common_attachment_path=None,
-    use_individual_attachments=False
+    use_individual_attachments= False
 ):
 
     context = ssl.create_default_context()
@@ -22,34 +40,32 @@ def send_bulk_emails(
             server.login(sender_email, sender_password)
             for recipient in recipients:
                 try:
+                    recipient_email = recipient.get("email", "[Missing email]")
                     msg = EmailMessage()
                     msg["Subject"] = subject
                     msg["From"] = sender_email
-                    msg["To"] = recipient["email"]
+                    msg["To"] = recipient_email
                     msg.set_content(render_template(body, recipient))
 
-                    # Attach common file (if provided)
+                    # Attach common file
                     if common_attachment_path:
-                        with open(common_attachment_path, "rb") as f:
-                            file_data = f.read()
-                            file_name = common_attachment_path.split("/")[-1]
-                            msg.add_attachment(file_data, maintype="application", subtype="octet-stream", filename=file_name)
+                        success = attach_file(msg, common_attachment_path)
+                        if not success:
+                            log_result(recipient_email, "Failed to attach common file")
+                            continue
 
-                    # Attach individual file (if enabled and exists)
-                    if use_individual_attachments and "attachment_path" in recipient:
-                        try:
-                            with open(recipient["attachment_path"], "rb") as f:
-                                file_data = f.read()
-                                file_name = recipient["attachment_path"].split("/")[-1]
-                                msg.add_attachment(file_data, maintype="application", subtype="octet-stream", filename=file_name)
-                        except Exception as ind_err:
-                            log_result(recipient["email"], f"Failed to attach individual file: {ind_err}")
-                            continue  # Skip sending if individual file is missing
+                    # Attach individual file
+                    if use_individual_attachments and recipient.get("attachment_path"):
+                        success = attach_file(msg, recipient["attachment_path"])
+                        if not success:
+                            log_result(recipient_email, "Failed to attach individual file")
+                            continue
 
                     server.send_message(msg)
-                    log_result(recipient["email"], "Success")
+                    log_result(recipient_email, "Success")
+
                 except Exception as e:
-                    log_result(recipient["email"], f"Failed: {e}")
+                    log_result(recipient_email, f"Failed: {e}")
+
     except Exception as e:
         print("SMTP Error:", e)
-
