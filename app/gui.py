@@ -1,77 +1,259 @@
-import tkinter as tk
-from tkinter import filedialog, messagebox, scrolledtext
+import customtkinter as ctk
+from tkinter import filedialog, messagebox
+from PIL import Image
+import os
+import tkinter as tk  # Needed for tk.END
+
 from app.file_parser import read_recipient_data
+from app.logger import log_result
 from app.email_sender import send_bulk_emails
 
-# Global sender credentials
-sender_email = "jishnupaul2003@gmail.com"
-sender_password = "xglw fmgl gbgg zffs"
+# ------------------ GLOBAL SENDER CREDENTIALS ------------------ #
+sender_email = ""
+sender_password = ""
 
-def launch_gui():
-    show_login_window()
+# ------------------ GUI CONFIG ------------------ #
+ctk.set_appearance_mode("System")
+ctk.set_default_color_theme("blue")
 
-def show_login_window():
-    login_root = tk.Tk()
-    login_root.title("Login to Email Sender")
 
-    tk.Label(login_root, text="Sender Email:").grid(row=0, column=0, padx=10, pady=5)
-    email_entry = tk.Entry(login_root, width=40)
-    email_entry.grid(row=0, column=1, padx=10, pady=5)
+class LoginPage(ctk.CTkFrame):
+    def __init__(self, master, login_success_callback):
+        super().__init__(master)
+        self.login_success_callback = login_success_callback
 
-    tk.Label(login_root, text="Password:").grid(row=1, column=0, padx=10, pady=5)
-    password_entry = tk.Entry(login_root, width=40, show="*")
-    password_entry.grid(row=1, column=1, padx=10, pady=5)
+        logo_path = os.path.join("assets", "images", "logo.png")
+        if os.path.exists(logo_path):
+            logo_img = Image.open(logo_path).resize((150, 150))
+            logo = ctk.CTkLabel(self, image=ctk.CTkImage(light_image=logo_img, size=(150, 150)), text="")
+            logo.pack(pady=(40, 20))
 
-    def login():
+        self.email_entry = ctk.CTkEntry(self, placeholder_text="Sender Email", width=250)
+        self.email_entry.pack(pady=10)
+
+        self.pass_entry = ctk.CTkEntry(self, placeholder_text="App Password", show="*", width=250)
+        self.pass_entry.pack(pady=10)
+
+        login_btn = ctk.CTkButton(self, text="Login", command=self.check_login, width=200)
+        login_btn.pack(pady=20)
+
+    def check_login(self):
         global sender_email, sender_password
-        sender_email = email_entry.get().strip()
-        sender_password = password_entry.get().strip()
-        if not sender_email or not sender_password:
-            messagebox.showerror("Error", "Please enter both email and password.")
+        email = self.email_entry.get().strip()
+        password = self.pass_entry.get().strip()
+
+        if not email or not password:
+            messagebox.showerror("Login Failed", "Please enter both email and password.")
             return
-        login_root.destroy()
-        show_main_window()
 
-    tk.Button(login_root, text="Login", command=login).grid(row=2, column=0, columnspan=2, pady=10)
-    login_root.mainloop()
+        # Check if file exists
+        if not os.path.exists("admins.txt"):
+            messagebox.showerror("Error", "Admin file 'admins.txt' not found.")
+            return
 
-def show_main_window():
-    root = tk.Tk()
-    root.title("Automated Email Sender")
+        # Read file and check credentials
+        with open("admins.txt", "r") as f:
+            for line in f:
+                stored_email, stored_pass = map(str.strip, line.strip().split(","))
+                if stored_email == email and stored_pass == password:
+                    sender_email = email
+                    sender_password = password
+                    messagebox.showinfo("Login Successful", "Welcome!")
+                    self.login_success_callback()
+                    return
 
-    tk.Label(root, text="Subject:").grid(row=0, column=0, sticky="w")
-    subject_entry = tk.Entry(root, width=50)
-    subject_entry.grid(row=0, column=1, padx=10, pady=5)
+        # If no match found
+        messagebox.showerror("Login Failed", "Provide correct credentials.")
 
-    tk.Label(root, text="Email Body (use {name}):").grid(row=1, column=0, columnspan=2, sticky="w")
-    body_text = scrolledtext.ScrolledText(root, width=60, height=10)
-    body_text.grid(row=2, column=0, columnspan=2, padx=10, pady=5)
 
-    file_path = tk.StringVar()
-    tk.Button(root, text="Upload CSV", command=lambda: upload_file(file_path)).grid(row=3, column=0, pady=5)
-    path_label = tk.Label(root, textvariable=file_path, wraplength=400)
-    path_label.grid(row=3, column=1, sticky="w")
 
-    def send_emails():
-        if not file_path.get():
+class EmailSenderApp(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+        self.csv_path = None
+        self.logged_in = False
+
+        self.title("Automated Email Sender")
+        self.geometry("1000x650")
+        self.resizable(False, False)
+
+        self.sidebar_frame = ctk.CTkFrame(self, width=100, corner_radius=0, fg_color="#1f233e")
+        self.sidebar_frame.pack(side="left", fill="y")
+
+        profile_path = os.path.join("assets", "images", "profile.png")
+        if os.path.exists(profile_path):
+            profile_img = Image.open(profile_path).resize((70, 70))
+            profile_label = ctk.CTkLabel(self.sidebar_frame, image=ctk.CTkImage(light_image=profile_img, size=(70, 70)), text="")
+            profile_label.pack(pady=25)
+
+        buttons = [
+            ("Dashboard", "dashboard.png", self.show_dashboard),
+            ("Upload", "upload.png", self.show_upload),
+            ("Logs", "log.png", self.show_logs),
+            ("Settings", "settings.png", self.show_settings),
+            ("Logout", "logout.png", self.logout),
+        ]
+
+        self.sidebar_buttons = []
+        for text, icon_file, command in buttons:
+            icon = self.load_icon(icon_file)
+            btn = ctk.CTkButton(self.sidebar_frame, text=text, image=icon, compound="left",
+                                anchor="w", width=120, height=40, command=lambda cb=command: self.slide_to(cb),
+                                fg_color="#2c2f4d", hover_color="#3a3f63")
+            btn.pack(pady=8, padx=10, anchor="w")
+            self.sidebar_buttons.append(btn)
+
+        self.main_content = ctk.CTkFrame(self, corner_radius=10)
+        self.main_content.pack(expand=True, fill="both", padx=20, pady=20)
+
+        self.frames = {}
+        self.create_pages()
+        self.show_login()
+
+    def load_icon(self, name):
+        path = os.path.join("assets", "icons", name)
+        return ctk.CTkImage(Image.open(path), size=(24, 24)) if os.path.exists(path) else None
+
+    def create_pages(self):
+        # Dashboard
+        dashboard = ctk.CTkFrame(self.main_content)
+        banner_path = os.path.join("assets", "images", "banner.png")
+        if os.path.exists(banner_path):
+            banner_img = Image.open(banner_path).resize((500, 200))
+            banner = ctk.CTkLabel(dashboard, image=ctk.CTkImage(light_image=banner_img, size=(500, 200)), text="")
+            banner.pack(pady=20)
+        welcome = ctk.CTkLabel(dashboard, text="Welcome to Email Sender Dashboard", font=("Arial", 22, "bold"))
+        welcome.pack(pady=10)
+        self.frames["dashboard"] = dashboard
+
+        # Upload
+        upload = ctk.CTkFrame(self.main_content)
+        self.subject_entry = ctk.CTkEntry(upload, placeholder_text="Subject", width=400)
+        self.subject_entry.pack(pady=10)
+
+        self.body_text = ctk.CTkTextbox(upload, height=150, width=400)
+        self.body_text.insert("1.0", "Hi {name},\nThis is a sample email.")
+        self.body_text.pack(pady=10)
+
+        self.file_label = ctk.CTkLabel(upload, text="No file chosen")
+        self.file_label.pack()
+
+        ctk.CTkButton(upload, text="Upload CSV", command=self.upload_csv).pack(pady=5)
+        ctk.CTkButton(upload, text="Send Emails", command=self.send_emails).pack(pady=10)
+        self.frames["upload"] = upload
+
+        # Logs
+        logs = ctk.CTkFrame(self.main_content)
+        self.log_text = ctk.CTkTextbox(logs, height=300, width=700)
+        self.log_text.insert("1.0", "Logs will be shown here...\n")
+        self.log_text.pack(pady=20)
+        self.frames["logs"] = logs
+
+        # Settings
+        settings = ctk.CTkFrame(self.main_content)
+        ctk.CTkLabel(settings, text="Choose Theme").pack(pady=10)
+        theme_switch = ctk.CTkSegmentedButton(settings, values=["Light", "Dark"], command=self.switch_theme)
+        theme_switch.set("System")
+        theme_switch.pack(pady=5)
+        self.frames["settings"] = settings
+
+    def switch_theme(self, mode):
+        ctk.set_appearance_mode(mode)
+
+    def clear_main(self):
+        for widget in self.main_content.winfo_children():
+            widget.pack_forget()
+
+    def show_frame(self, frame_name):
+        if not self.logged_in and frame_name != "dashboard":
+            messagebox.showwarning("Access Denied", "Please login to access this section.")
+            return
+        self.clear_main()
+        self.frames[frame_name].pack(fill="both", expand=True)
+        if frame_name == "logs":
+            self.load_logs()
+
+    def slide_to(self, callback):
+        self.main_content.after(100, callback)
+
+    def show_dashboard(self):
+        self.show_frame("dashboard")
+
+    def show_upload(self):
+        self.show_frame("upload")
+
+    def show_logs(self):
+        self.show_frame("logs")
+
+    def show_settings(self):
+        self.show_frame("settings")
+
+    def show_login(self):
+        self.clear_main()
+        login = LoginPage(self.main_content, self.login_success)
+        login.pack(expand=True, fill="both")
+
+    def login_success(self):
+        self.logged_in = True
+        self.show_dashboard()
+
+    def logout(self):
+        global sender_email, sender_password
+        sender_email = ""
+        sender_password = ""
+        self.logged_in = False
+        self.show_login()
+        messagebox.showinfo("Logged Out", "You have been logged out successfully.")
+
+    def upload_csv(self):
+        path = filedialog.askopenfilename(filetypes=[("CSV files", "*.csv")])
+        if path:
+            self.csv_path = path
+            self.file_label.configure(text=os.path.basename(path))
+
+    def send_emails(self):
+        global sender_email, sender_password
+        if not self.csv_path:
             messagebox.showerror("Error", "Please upload a CSV file.")
             return
 
-        subject = subject_entry.get().strip()
-        body = body_text.get("1.0", tk.END).strip()
+        subject = self.subject_entry.get().strip()
+        body = self.body_text.get("1.0", tk.END).strip()
 
         if not subject or not body:
             messagebox.showerror("Error", "Subject and Body cannot be empty.")
             return
 
-        recipients = read_recipient_data(file_path.get())
-        send_bulk_emails(subject, body, recipients, sender_email, sender_password)
+        recipients = read_recipient_data(self.csv_path)
+        results = send_bulk_emails(subject, body, recipients, sender_email, sender_password)
+
+        os.makedirs("logs", exist_ok=True)
+        with open("logs/email_log.txt", "a") as f:
+            for result in results:
+                if isinstance(result, dict):
+                    log_result(result)
+                    f.write(f"{result.get('email', 'unknown')}: {result.get('status', 'Failed')}\n")
+                else:
+                    f.write(result + "\n")
+
+        self.load_logs()
         messagebox.showinfo("Done", "Emails sent! Check logs/email_log.txt for results.")
 
-    tk.Button(root, text="Send Emails", command=send_emails).grid(row=4, column=0, columnspan=2, pady=10)
-    root.mainloop()
+    def load_logs(self):
+        try:
+            with open("logs/email_log.txt", "r") as f:
+                content = f.read()
+                self.log_text.delete("1.0", tk.END)
+                self.log_text.insert("1.0", content)
+        except FileNotFoundError:
+            self.log_text.delete("1.0", tk.END)
+            self.log_text.insert("1.0", "No logs found.")
 
-def upload_file(file_path_var):
-    path = filedialog.askopenfilename(filetypes=[("CSV files", "*.csv")])
-    if path:
-        file_path_var.set(path)
+
+def launch_gui():
+    app = EmailSenderApp()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    launch_gui()
