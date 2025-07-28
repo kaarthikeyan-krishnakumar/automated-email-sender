@@ -9,8 +9,8 @@ from app.logger import log_result
 from app.email_sender import send_bulk_emails
 
 # ------------------ GLOBAL SENDER CREDENTIALS ------------------ #
-sender_email = ""
-sender_password = ""
+sender_email = "v7893500713@gmail.com"
+sender_password = "mxit xxfj lmxk eauc"
 
 # ------------------ GUI CONFIG ------------------ #
 ctk.set_appearance_mode("System")
@@ -20,6 +20,7 @@ ctk.set_default_color_theme("blue")
 class LoginPage(ctk.CTkFrame):
     def __init__(self, master, login_success_callback):
         super().__init__(master)
+        self.master = master
         self.login_success_callback = login_success_callback
 
         logo_path = os.path.join("assets", "images", "logo.png")
@@ -31,36 +32,19 @@ class LoginPage(ctk.CTkFrame):
         self.email_entry = ctk.CTkEntry(self, placeholder_text="Sender Email", width=250)
         self.email_entry.pack(pady=10)
 
-        self.pass_entry = ctk.CTkEntry(self, placeholder_text="App Password", show="*", width=250)
-        self.pass_entry.pack(pady=10)
+        self.app_pass_entry = ctk.CTkEntry(self, placeholder_text="App Password", show="*", width=250)
+        self.app_pass_entry.pack(pady=10)
 
         login_btn = ctk.CTkButton(self, text="Login", command=self.check_login, width=200)
         login_btn.pack(pady=20)
 
     def check_login(self):
-        global sender_email, sender_password
-        email = self.email_entry.get().strip()
-        password = self.pass_entry.get().strip()
-
-        if not email or not password:
-            messagebox.showerror("Login Failed", "Please enter both email and password.")
-            return
-
-        if not os.path.exists("admins.txt"):
-            messagebox.showerror("Error", "Admin file 'admins.txt' not found.")
-            return
-
-        with open("admins.txt", "r") as f:
-            for line in f:
-                stored_email, stored_pass = map(str.strip, line.strip().split(","))
-                if stored_email == email and stored_pass == password:
-                    sender_email = email
-                    sender_password = password
-                    messagebox.showinfo("Login Successful", "Welcome!")
-                    self.login_success_callback()
-                    return
-
-        messagebox.showerror("Login Failed", "Provide correct credentials.")
+        email = self.email_entry.get()
+        password = self.app_pass_entry.get()
+        if email and password:
+            self.login_success_callback()
+        else:
+            messagebox.showerror("Login Failed", "Please enter both email and app password.")
 
 
 class EmailSenderApp(ctk.CTk):
