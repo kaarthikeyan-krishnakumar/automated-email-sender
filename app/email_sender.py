@@ -22,7 +22,6 @@ def attach_file(msg, file_path):
         msg.add_attachment(file_data, maintype=maintype, subtype=subtype, filename=file_name)
     return True
 
-
 def send_bulk_emails(
     subject,
     body,
@@ -30,22 +29,26 @@ def send_bulk_emails(
     sender_email,
     sender_password,
     common_attachment_path=None,
-    use_individual_attachments= False
+    use_individual_attachments=False
 ):
+   
 
     context = ssl.create_default_context()
+    results = []
 
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=context) as server:
             server.login(sender_email, sender_password)
             for recipient in recipients:
                 try:
+                    personalized_subject = subject.format(**recipient)
+                    personalized_body = render_template(body, recipient)
                     recipient_email = recipient.get("email", "[Missing email]")
                     msg = EmailMessage()
                     msg["Subject"] = subject
                     msg["From"] = sender_email
                     msg["To"] = recipient_email
-                    msg.set_content(render_template(body, recipient))
+                    msg.set_content(personalized_body)
 
                     # Attach common file
                     if common_attachment_path:
@@ -63,9 +66,19 @@ def send_bulk_emails(
 
                     server.send_message(msg)
                     log_result(recipient_email, "Success")
+                    results.append({
+                        "email": recipient_email,
+                        "status": "Success"
+                    })
 
                 except Exception as e:
                     log_result(recipient_email, f"Failed: {e}")
+                    results.append({
+                        "email": recipient_email,
+                        "status": f"Failed: {e}"
+                    })
 
     except Exception as e:
         print("SMTP Error:", e)
+
+    return results  

@@ -46,10 +46,29 @@ class LoginPage(ctk.CTkFrame):
         else:
             messagebox.showerror("Login Failed", "Please enter both email and app password.")
 
+        # Check if file exists
+        if not os.path.exists("admins.txt"):
+            messagebox.showerror("Error", "Admin file 'admins.txt' not found.")
+            return
+
+        # Read file and check credentials
+        with open("admins.txt", "r") as f:
+            for line in f:
+                stored_email, stored_pass = map(str.strip, line.strip().split(","))
+                if stored_email == email and stored_pass == password:
+                    sender_email = email
+                    sender_password = password
+                    messagebox.showinfo("Login Successful", "Welcome!")
+                    self.login_success_callback()
+                    return
+
+        # If no match found
+        messagebox.showerror("Login Failed", "Provide correct credentials.")
 
 class EmailSenderApp(ctk.CTk):
     def __init__(self):
         super().__init__()
+
         self.csv_path = None
         self.logged_in = False
 
@@ -236,7 +255,7 @@ class EmailSenderApp(ctk.CTk):
         with open("logs/email_log.txt", "a") as f:
             for result in results:
                 if isinstance(result, dict):
-                    log_result(result)
+                    log_result(*result)
                     f.write(f"{result.get('email', 'unknown')}: {result.get('status', 'Failed')}\n")
                 else:
                     f.write(result + "\n")
