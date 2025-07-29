@@ -9,9 +9,7 @@ from app.logger import log_result
 from app.email_sender import send_bulk_emails
 
 # ------------------ GLOBAL SENDER CREDENTIALS ------------------ #
-sender_email = "v7893500713@gmail.com"
-sender_password = "mxit xxfj lmxk eauc"
-
+sender_email, sender_password = '', ''
 # ------------------ GUI CONFIG ------------------ #
 ctk.set_appearance_mode("System")
 ctk.set_default_color_theme("blue")
@@ -39,6 +37,7 @@ class LoginPage(ctk.CTkFrame):
         login_btn.pack(pady=20)
 
     def check_login(self):
+        global sender_email, sender_password
         email = self.email_entry.get()
         password = self.app_pass_entry.get()
         if email and password:
