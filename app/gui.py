@@ -40,9 +40,8 @@ class LoginPage(ctk.CTkFrame):
         global sender_email, sender_password
         email = self.email_entry.get()
         password = self.app_pass_entry.get()
-        if email and password:
-            self.login_success_callback()
-        else:
+        if not email and password:
+            
             messagebox.showerror("Login Failed", "Please enter both email and app password.")
 
         # Check if file exists
@@ -63,6 +62,13 @@ class LoginPage(ctk.CTkFrame):
 
         # If no match found
         messagebox.showerror("Login Failed", "Provide correct credentials.")
+        self.clear_entries()
+    
+    
+    def clear_entries(self):
+        self.email_entry.delete(0, tk.END)
+        self.app_pass_entry.delete(0, tk.END)
+
 
 class EmailSenderApp(ctk.CTk):
     def __init__(self):
@@ -218,6 +224,8 @@ class EmailSenderApp(ctk.CTk):
         sender_password = ""
         self.logged_in = False
         self.show_login()
+        if isinstance(self.main_content.winfo_children()[0], LoginPage):
+            self.main_content.winfo_children()[0].clear_entries()
         messagebox.showinfo("Logged Out", "You have been logged out successfully.")
 
     def upload_csv(self):
@@ -271,6 +279,8 @@ class EmailSenderApp(ctk.CTk):
         except FileNotFoundError:
             self.log_text.delete("1.0", tk.END)
             self.log_text.insert("1.0", "No logs found.")
+    
+    
 
 
 def launch_gui():
