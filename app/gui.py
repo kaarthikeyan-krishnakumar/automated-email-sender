@@ -9,9 +9,7 @@ from app.logger import log_result
 from app.email_sender import send_bulk_emails
 
 # ------------------ GLOBAL SENDER CREDENTIALS ------------------ #
-sender_email = ""
-sender_password = ""
-
+sender_email, sender_password = '', ''
 # ------------------ GUI CONFIG ------------------ #
 ctk.set_appearance_mode("System")
 ctk.set_default_color_theme("blue")
@@ -20,6 +18,7 @@ ctk.set_default_color_theme("blue")
 class LoginPage(ctk.CTkFrame):
     def __init__(self, master, login_success_callback):
         super().__init__(master)
+        self.master = master
         self.login_success_callback = login_success_callback
 
         logo_path = os.path.join("assets", "images", "logo.png")
@@ -31,19 +30,19 @@ class LoginPage(ctk.CTkFrame):
         self.email_entry = ctk.CTkEntry(self, placeholder_text="Sender Email", width=250)
         self.email_entry.pack(pady=10)
 
-        self.pass_entry = ctk.CTkEntry(self, placeholder_text="App Password", show="*", width=250)
-        self.pass_entry.pack(pady=10)
+        self.app_pass_entry = ctk.CTkEntry(self, placeholder_text="App Password", show="*", width=250)
+        self.app_pass_entry.pack(pady=10)
 
         login_btn = ctk.CTkButton(self, text="Login", command=self.check_login, width=200)
         login_btn.pack(pady=20)
 
     def check_login(self):
         global sender_email, sender_password
-        email = self.email_entry.get().strip()
-        password = self.pass_entry.get().strip()
+        email = self.email_entry.get()
+        password = self.app_pass_entry.get()
 
         if not email or not password:
-            messagebox.showerror("Login Failed", "Please enter both email and password.")
+            messagebox.showerror("Login Failed", "Please enter both email and app password.")
             return
 
         # Check if file exists
@@ -66,14 +65,17 @@ class LoginPage(ctk.CTkFrame):
         messagebox.showerror("Login Failed", "Provide correct credentials.")
 
 
-
 class EmailSenderApp(ctk.CTk):
     def __init__(self):
         super().__init__()
+
         self.csv_path = None
         self.logged_in = False
 
-        self.title("Automated Email Sender")
+        self.common_attachment_path = ctk.StringVar()
+        self.use_individual_attachments = ctk.BooleanVar()
+
+        self.title("Swift.Mail")
         self.geometry("1000x650")
         self.resizable(False, False)
 
@@ -122,7 +124,7 @@ class EmailSenderApp(ctk.CTk):
             banner_img = Image.open(banner_path).resize((500, 200))
             banner = ctk.CTkLabel(dashboard, image=ctk.CTkImage(light_image=banner_img, size=(500, 200)), text="")
             banner.pack(pady=20)
-        welcome = ctk.CTkLabel(dashboard, text="Welcome to Email Sender Dashboard", font=("Arial", 22, "bold"))
+        welcome = ctk.CTkLabel(dashboard, text="Welcome to Swift.Mail Dashboard", font=("Arial", 22, "bold"))
         welcome.pack(pady=10)
         self.frames["dashboard"] = dashboard
 
@@ -134,6 +136,19 @@ class EmailSenderApp(ctk.CTk):
         self.body_text = ctk.CTkTextbox(upload, height=150, width=400)
         self.body_text.insert("1.0", "Hi {name},\nThis is a sample email.")
         self.body_text.pack(pady=10)
+
+        def upload_common_file():
+            path = filedialog.askopenfilename(filetypes=[("Files", "*.*")])
+            if path:
+                self.common_attachment_path.set(path)
+                common_label.configure(text=f"Attached: {os.path.basename(path)}")
+
+        common_label = ctk.CTkLabel(upload, text="No common attachment selected")
+        common_label.pack()
+
+        ctk.CTkButton(upload, text="Upload Common File", command=upload_common_file).pack(pady=5)
+
+        ctk.CTkCheckBox(upload, text="Use Individual Attachments", variable=self.use_individual_attachments).pack(pady=5)
 
         self.file_label = ctk.CTkLabel(upload, text="No file chosen")
         self.file_label.pack()
@@ -225,13 +240,21 @@ class EmailSenderApp(ctk.CTk):
             return
 
         recipients = read_recipient_data(self.csv_path)
-        results = send_bulk_emails(subject, body, recipients, sender_email, sender_password)
+        results = send_bulk_emails(
+            subject,
+            body,
+            recipients,
+            sender_email,
+            sender_password,
+            common_attachment_path=self.common_attachment_path.get() or None,
+            use_individual_attachments=self.use_individual_attachments.get()
+        )
 
         os.makedirs("logs", exist_ok=True)
         with open("logs/email_log.txt", "a") as f:
             for result in results:
                 if isinstance(result, dict):
-                    log_result(result)
+                    log_result(*result)
                     f.write(f"{result.get('email', 'unknown')}: {result.get('status', 'Failed')}\n")
                 else:
                     f.write(result + "\n")
@@ -253,7 +276,6 @@ class EmailSenderApp(ctk.CTk):
 def launch_gui():
     app = EmailSenderApp()
     app.mainloop()
-
 
 if __name__ == "__main__":
     launch_gui()
